@@ -3,74 +3,527 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>WebRTC video call</title>
+  <meta name="theme-color" content="#090d16">
+  <title>Huddle — Video calls</title>
   <style>
-    :root { font-family: system-ui, sans-serif; color: #172033; background: #f2f5fa; }
-    body { max-width: 70rem; margin: auto; padding: 1.5rem; }
-    h1 { margin-bottom: .3rem; }
-    p { color: #526179; }
-    .videos { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); gap: 1rem; }
-    figure { margin: 0; background: #172033; border-radius: .75rem; overflow: hidden; }
-    video { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; background: #111827; }
-    figcaption { color: white; padding: .7rem 1rem; }
-    .controls { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: 1.25rem; }
-    button { padding: .75rem 1.2rem; border: 0; border-radius: .5rem; font: inherit; font-weight: 600; cursor: pointer; }
-    #join { background: #1d4ed8; color: white; }
-    #leave { background: #dbe3ee; color: #172033; }
-    button:disabled { opacity: .5; cursor: default; }
-    #status { min-height: 1.5em; }
+    :root {
+      color-scheme: dark;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      color: #f5f7fb;
+      background: #090d16;
+      font-synthesis: none;
+      text-rendering: optimizeLegibility;
+      --surface: rgba(18, 24, 37, .82);
+      --surface-raised: #171f2e;
+      --text-muted: #929db0;
+      --line: rgba(181, 197, 221, .12);
+      --mint: #74e1bc;
+      --mint-dark: #143d34;
+      --danger: #ef7782;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      min-width: 320px;
+      min-height: 100vh;
+      margin: 0;
+      background:
+        radial-gradient(ellipse at 50% -25%, rgba(65, 107, 157, .2), transparent 55%),
+        radial-gradient(ellipse at 95% 70%, rgba(39, 94, 82, .11), transparent 38%),
+        #090d16;
+    }
+
+    button { font: inherit; }
+
+    .app-shell {
+      display: flex;
+      flex-direction: column;
+      gap: clamp(18px, 2.4vw, 30px);
+      width: min(1480px, 100%);
+      min-height: 100vh;
+      min-height: 100svh;
+      margin: 0 auto;
+      padding: clamp(18px, 3vw, 36px);
+    }
+
+    .topbar, .brand, .header-tools, .connection-indicator, .participant-counter,
+    .room-meta, .tile-label, .control-dock, .control-group, .control-button {
+      display: flex;
+      align-items: center;
+    }
+
+    .topbar {
+      justify-content: space-between;
+      gap: 24px;
+      padding-bottom: 24px;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .brand { gap: 13px; min-width: 0; }
+
+    .brand-mark {
+      display: grid;
+      width: 44px;
+      height: 44px;
+      place-items: center;
+      border: 1px solid rgba(116, 225, 188, .25);
+      border-radius: 15px;
+      color: var(--mint);
+      background: linear-gradient(145deg, rgba(116, 225, 188, .16), rgba(58, 96, 130, .16));
+      box-shadow: inset 0 1px rgba(255, 255, 255, .08);
+    }
+
+    .brand-mark svg { width: 22px; height: 22px; }
+    .brand-name { margin: 0; font-size: 1.05rem; font-weight: 750; letter-spacing: -.025em; }
+    .brand-caption { margin: 3px 0 0; color: var(--text-muted); font-size: .76rem; }
+
+    .header-tools { justify-content: flex-end; gap: 12px; }
+
+    .connection-indicator, .participant-counter {
+      min-height: 44px;
+      gap: 10px;
+      padding: 0 14px;
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      background: rgba(18, 24, 37, .66);
+    }
+
+    .connection-indicator { color: #c4ccda; font-size: .86rem; }
+    .connection-dot, .tile-dot { flex: 0 0 auto; width: 8px; height: 8px; border-radius: 50%; }
+    .connection-dot { background: #7d8798; box-shadow: 0 0 0 4px rgba(125, 135, 152, .12); }
+    .connection-indicator[data-state="connected"] .connection-dot { background: var(--mint); box-shadow: 0 0 0 4px rgba(116, 225, 188, .12); }
+    .connection-indicator[data-state="connecting"] .connection-dot { background: #f0c46c; box-shadow: 0 0 0 4px rgba(240, 196, 108, .12); }
+    .connection-indicator[data-state="error"] .connection-dot { background: var(--danger); box-shadow: 0 0 0 4px rgba(239, 119, 130, .12); }
+
+    .participant-counter { gap: 12px; color: var(--text-muted); font-size: .8rem; }
+    .participant-counter strong { color: #f5f7fb; font-size: .95rem; font-variant-numeric: tabular-nums; }
+
+    .room-heading { display: flex; flex-direction: column; align-items: center; text-align: center; }
+    .room-kicker {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      margin: 0 0 12px;
+      color: var(--mint);
+      font-size: .72rem;
+      font-weight: 750;
+      letter-spacing: .14em;
+      text-transform: uppercase;
+    }
+    .room-kicker::before { width: 18px; height: 1px; background: currentColor; content: ""; }
+    .room-heading h1 { margin: 0; font-size: clamp(1.7rem, 3.2vw, 2.65rem); font-weight: 650; letter-spacing: -.055em; }
+    .room-description { margin: 11px 0 0; color: var(--text-muted); font-size: .95rem; line-height: 1.6; }
+    .room-meta { justify-content: center; gap: 8px; margin-top: 16px; color: #9faabd; font-size: .78rem; }
+    .room-meta svg { width: 15px; height: 15px; color: var(--mint); }
+
+    .call-main { display: flex; flex: 1; flex-direction: column; justify-content: center; gap: clamp(18px, 3vh, 30px); }
+    .call-stage { display: grid; flex: 1; align-content: center; width: 100%; }
+
+    #videos {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: clamp(12px, 1.7vw, 20px);
+      width: 100%;
+      max-width: 1160px;
+      margin: 0 auto;
+    }
+
+    #videos[data-count="1"] { grid-template-columns: minmax(0, min(100%, 900px)); justify-content: center; }
+    #videos[data-count="2"], #videos[data-count="4"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    #videos[data-count="3"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    #videos[data-count="4"] { max-width: 680px; }
+    #videos[data-count="5"] { grid-template-columns: repeat(6, minmax(0, 1fr)); max-width: 1040px; }
+    #videos[data-count="5"] .video-tile { grid-column: span 2; }
+    #videos[data-count="5"] .video-tile:last-child { grid-column: 3 / span 2; }
+    #videos[data-count="5"] .video-tile { max-height: 23vh; }
+
+    .video-tile {
+      position: relative;
+      min-width: 0;
+      min-height: 190px;
+      max-height: min(48vh, 480px);
+      aspect-ratio: 16 / 10;
+      margin: 0;
+      overflow: hidden;
+      border: 1px solid rgba(194, 210, 233, .14);
+      border-radius: 20px;
+      background:
+        radial-gradient(ellipse at 50% 30%, rgba(75, 96, 125, .18), transparent 52%),
+        #111824;
+      box-shadow: 0 16px 40px rgba(0, 0, 0, .2), inset 0 1px rgba(255, 255, 255, .035);
+    }
+
+    .video-tile video {
+      position: absolute;
+      inset: 0;
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      background: transparent;
+    }
+
+    .local-tile video { transform: scaleX(-1); }
+    .local-tile video[hidden] { display: none; }
+
+    .local-placeholder {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      color: #8895aa;
+      font-size: .86rem;
+    }
+
+    .placeholder-icon {
+      display: grid;
+      width: 54px;
+      height: 54px;
+      place-items: center;
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      color: var(--mint);
+      background: rgba(255, 255, 255, .035);
+    }
+
+    .placeholder-icon svg { width: 24px; height: 24px; }
+    .local-placeholder[hidden] { display: none; }
+
+    .tile-label {
+      position: absolute;
+      z-index: 1;
+      right: 12px;
+      bottom: 12px;
+      left: 12px;
+      justify-content: flex-start;
+      gap: 9px;
+      min-height: 42px;
+      padding: 0 13px;
+      border: 1px solid rgba(255, 255, 255, .09);
+      border-radius: 12px;
+      color: #f5f7fb;
+      background: rgba(8, 12, 19, .68);
+      box-shadow: 0 5px 16px rgba(0, 0, 0, .18);
+      backdrop-filter: blur(14px);
+      font-size: .84rem;
+      font-weight: 600;
+    }
+
+    .tile-dot { background: var(--mint); box-shadow: 0 0 10px rgba(116, 225, 188, .55); }
+    .you-badge { margin-left: auto; color: #a4afc1; font-size: .65rem; font-weight: 750; letter-spacing: .1em; }
+
+    .control-dock {
+      justify-content: space-between;
+      gap: 24px;
+      width: 100%;
+      padding: 16px 20px;
+      border: 1px solid var(--line);
+      border-radius: 22px;
+      background: var(--surface);
+      box-shadow: 0 18px 55px rgba(0, 0, 0, .24), inset 0 1px rgba(255, 255, 255, .035);
+      backdrop-filter: blur(18px);
+    }
+
+    .call-status { min-width: 0; }
+    #status { margin: 0; color: #e4e9f1; font-size: .88rem; font-weight: 550; }
+    .status-caption { margin: 4px 0 0; color: var(--text-muted); font-size: .74rem; }
+    .control-group { flex-wrap: wrap; justify-content: flex-end; gap: 9px; }
+
+    .control-button {
+      justify-content: center;
+      gap: 9px;
+      min-height: 48px;
+      padding: 0 16px;
+      border: 1px solid rgba(181, 197, 221, .14);
+      border-radius: 14px;
+      color: #e8edf5;
+      background: #202a3a;
+      cursor: pointer;
+      transition: transform .18s ease, background-color .18s ease, border-color .18s ease, box-shadow .18s ease;
+    }
+
+    .control-button:hover:not(:disabled) { transform: translateY(-2px); background: #2a3649; border-color: rgba(181, 197, 221, .26); }
+    .control-button:active:not(:disabled) { transform: translateY(0); }
+    .control-button:focus-visible { outline: 3px solid rgba(116, 225, 188, .55); outline-offset: 3px; }
+    .control-button:disabled { opacity: .42; cursor: not-allowed; }
+    .control-button svg { width: 19px; height: 19px; flex: 0 0 auto; }
+    .control-button .icon-slash[hidden] { display: none; }
+
+    #join { color: #08251d; border-color: transparent; background: var(--mint); font-weight: 750; }
+    #join:hover:not(:disabled) { background: #91edcd; box-shadow: 0 8px 24px rgba(116, 225, 188, .2); }
+    #leave { color: #f1a0a6; background: rgba(104, 39, 50, .26); border-color: rgba(239, 119, 130, .16); }
+    #leave:hover:not(:disabled) { background: rgba(130, 48, 61, .4); border-color: rgba(239, 119, 130, .38); }
+    .media-control.is-off { color: #ffb0a7; background: rgba(112, 55, 53, .42); border-color: rgba(239, 119, 130, .3); }
+
+    @media (max-width: 900px) {
+      .app-shell { gap: 26px; padding: 24px; }
+      #videos[data-count="3"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      #videos[data-count="3"] .video-tile:last-child { grid-column: 1 / -1; width: calc(50% - 6px); justify-self: center; }
+      #videos[data-count="5"] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+      #videos[data-count="5"] .video-tile { grid-column: span 2; }
+      #videos[data-count="5"] .video-tile:last-child { grid-column: 2 / span 2; }
+      .control-dock { align-items: flex-start; flex-direction: column; gap: 16px; }
+      .control-group { justify-content: flex-start; }
+    }
+
+    @media (max-width: 600px) {
+      .app-shell { gap: 22px; padding: 18px 14px 22px; }
+      .topbar { align-items: center; flex-wrap: wrap; gap: 14px; padding-bottom: 18px; }
+      .brand-mark { width: 40px; height: 40px; border-radius: 13px; }
+      .brand-caption { font-size: .68rem; }
+      .header-tools { width: 100%; align-items: center; justify-content: space-between; gap: 7px; }
+      .connection-indicator, .participant-counter { min-height: 34px; padding: 0 10px; border-radius: 11px; font-size: .72rem; }
+      .participant-counter { gap: 7px; }
+      .participant-counter strong { font-size: .8rem; }
+      .room-heading h1 { max-width: 18ch; }
+      .room-description { max-width: 34ch; font-size: .86rem; }
+      #videos,
+      #videos[data-count="1"],
+      #videos[data-count="2"],
+      #videos[data-count="3"],
+      #videos[data-count="4"],
+      #videos[data-count="5"] { grid-template-columns: minmax(0, 1fr); }
+      #videos[data-count="3"] .video-tile:last-child,
+      #videos[data-count="5"] .video-tile:last-child { grid-column: auto; width: 100%; }
+      .video-tile { min-height: 180px; aspect-ratio: 4 / 3; border-radius: 16px; }
+      #videos[data-count="5"] .video-tile { max-height: min(48vh, 480px); }
+      .control-dock { gap: 14px; padding: 15px; border-radius: 18px; }
+      .control-group { display: grid; width: 100%; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .control-button { min-height: 46px; padding: 0 10px; font-size: .82rem; }
+      .call-status { padding: 0 2px; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; }
+    }
   </style>
 </head>
 <body>
-  <h1>Video call</h1>
-  <p>Two people can join this call. Allow camera and microphone access when prompted.</p>
-  <div class="videos">
-    <figure><video id="local" autoplay muted playsinline></video><figcaption>You</figcaption></figure>
-    <figure><video id="remote" autoplay playsinline></video><figcaption>Other participant</figcaption></figure>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand" aria-label="Huddle video calling">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="6" width="12" height="12" rx="3"></rect>
+            <path d="m15 10 5-3v10l-5-3"></path>
+          </svg>
+        </div>
+        <div>
+          <p class="brand-name">huddle</p>
+          <p class="brand-caption">A little closer, wherever you are</p>
+        </div>
+      </div>
+      <div class="header-tools">
+        <div class="connection-indicator" id="connection-indicator" data-state="idle" role="status" aria-live="polite">
+          <span class="connection-dot" aria-hidden="true"></span>
+          <span id="connection-label">Ready</span>
+        </div>
+        <div class="participant-counter" aria-live="polite">
+          <span>Active participants</span>
+          <strong id="participant-count">0 / 5</strong>
+        </div>
+      </div>
+    </header>
+
+    <main class="call-main">
+      <section class="room-heading" aria-labelledby="room-title">
+        <p class="room-kicker">Your room</p>
+        <h1 id="room-title">Good conversations start here.</h1>
+        <p class="room-description">Bring your people together in a private, no-login video room.</p>
+        <div class="room-meta">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 3 5 6v5c0 4.5 2.8 8.2 7 10 4.2-1.8 7-5.5 7-10V6l-7-3Z"></path>
+            <path d="m9 12 2 2 4-4"></path>
+          </svg>
+          Peer-to-peer · Up to five people
+        </div>
+      </section>
+
+      <section class="call-stage" aria-label="Video call participants">
+        <div id="videos" data-count="1">
+          <figure class="video-tile local-tile">
+            <video id="local" autoplay muted playsinline></video>
+            <div class="local-placeholder" id="local-placeholder">
+              <span class="placeholder-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="3" y="6" width="12" height="12" rx="3"></rect>
+                  <path d="m15 10 5-3v10l-5-3"></path>
+                </svg>
+              </span>
+              <span>Your camera preview will appear here</span>
+            </div>
+            <figcaption class="tile-label">
+              <span class="tile-dot" aria-hidden="true"></span>
+              <span>You</span>
+              <span class="you-badge">YOU</span>
+            </figcaption>
+          </figure>
+        </div>
+      </section>
+    </main>
+
+    <footer class="control-dock">
+      <div class="call-status">
+        <p id="status" role="status" aria-live="polite">Ready when you are.</p>
+        <p class="status-caption">        No account needed. Your call stays peer-to-peer.</p>
+      </div>
+      <div class="control-group" aria-label="Call controls">
+        <button id="mic-toggle" class="control-button media-control" type="button" aria-pressed="true" disabled>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="9" y="2" width="6" height="12" rx="3"></rect>
+            <path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3m-4 0h8"></path>
+            <path class="icon-slash" d="m4 4 16 16" hidden></path>
+          </svg>
+          <span id="mic-label">Mute mic</span>
+        </button>
+        <button id="camera-toggle" class="control-button media-control" type="button" aria-pressed="true" disabled>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3" y="6" width="12" height="12" rx="3"></rect>
+            <path d="m15 10 5-3v10l-5-3"></path>
+            <path class="icon-slash" d="m4 4 16 16" hidden></path>
+          </svg>
+          <span id="camera-label">Turn camera off</span>
+        </button>
+        <button id="join" class="control-button" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M8 5H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"></path>
+            <path d="m13 16 5-4-5-4m5 4H8"></path>
+          </svg>
+          <span>Join call</span>
+        </button>
+        <button id="leave" class="control-button" type="button" disabled>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M4 14.5c4.8-3.8 11.2-3.8 16 0l-2.2 4.1a1.5 1.5 0 0 1-1.9.7l-2.2-.9a1.5 1.5 0 0 1-.9-1.4v-1.2a17 17 0 0 0-3.6 0V17a1.5 1.5 0 0 1-.9 1.4l-2.2.9a1.5 1.5 0 0 1-1.9-.7L4 14.5Z"></path>
+          </svg>
+          <span>Leave call</span>
+        </button>
+      </div>
+    </footer>
   </div>
-  <div class="controls">
-    <button id="join" type="button">Join call</button>
-    <button id="leave" type="button" disabled>Leave call</button>
-  </div>
-  <p id="status" role="status">Ready to join.</p>
   <script>
     const join = document.getElementById("join");
     const leave = document.getElementById("leave");
     const status = document.getElementById("status");
     const localVideo = document.getElementById("local");
-    const remoteVideo = document.getElementById("remote");
+    const localPlaceholder = document.getElementById("local-placeholder");
+    const connectionIndicator = document.getElementById("connection-indicator");
+    const connectionLabel = document.getElementById("connection-label");
+    const participantCount = document.getElementById("participant-count");
+    const micToggle = document.getElementById("mic-toggle");
+    const micLabel = document.getElementById("mic-label");
+    const micSlash = micToggle.querySelector(".icon-slash");
+    const cameraToggle = document.getElementById("camera-toggle");
+    const cameraLabel = document.getElementById("camera-label");
+    const cameraSlash = cameraToggle.querySelector(".icon-slash");
+    const videos = document.getElementById("videos");
     const iceServers = [{ urls: "stun:stun.l.google.com:19302" }];
+    const maxParticipants = 5;
 
     let stream = null;
     let socket = null;
-    let peer = null;
-    let candidates = [];
+    let peers = Object.create(null);
+    let iceQueues = Object.create(null);
+    let remoteVideos = Object.create(null);
+    let remoteTiles = Object.create(null);
+    let participantIds = Object.create(null);
     let messages = Promise.resolve();
     let generation = 0;
+    let nextMemberNumber = 1;
 
-    function setStatus(message) { status.textContent = message; }
-
-    function closePeer() {
-      if (peer) peer.close();
-      peer = null;
-      candidates = [];
-      remoteVideo.srcObject = null;
+    function setStatus(message, state = "idle") {
+      status.textContent = message;
+      connectionIndicator.dataset.state = state;
+      connectionLabel.textContent = {
+        idle: "Ready",
+        connecting: "Connecting",
+        waiting: "Waiting",
+        connected: "Connected",
+        error: "Call issue"
+      }[state] || "Ready";
     }
 
-    function cleanup(message) {
+    function peerKey(peerId) { return String(peerId); }
+
+    function updateParticipantCount() {
+      const count = stream
+        ? Math.min(maxParticipants, 1 + Object.keys(participantIds).length)
+        : 0;
+      participantCount.textContent = `${count} / ${maxParticipants}`;
+    }
+
+    function updateVideoLayout() {
+      videos.dataset.count = String(videos.children.length);
+    }
+
+    function updateMediaControls() {
+      const audioTracks = stream ? stream.getAudioTracks() : [];
+      const videoTracks = stream ? stream.getVideoTracks() : [];
+      const microphoneOn = audioTracks.length === 0 || audioTracks.some(track => track.enabled);
+      const cameraOn = videoTracks.some(track => track.enabled);
+
+      micToggle.disabled = audioTracks.length === 0;
+      micToggle.classList.toggle("is-off", audioTracks.length > 0 && !microphoneOn);
+      micToggle.setAttribute("aria-pressed", String(microphoneOn));
+      micLabel.textContent = microphoneOn ? "Mute mic" : "Unmute mic";
+      micSlash.hidden = microphoneOn;
+
+      cameraToggle.disabled = videoTracks.length === 0;
+      cameraToggle.classList.toggle("is-off", videoTracks.length > 0 && !cameraOn);
+      cameraToggle.setAttribute("aria-pressed", String(cameraOn));
+      cameraLabel.textContent = cameraOn ? "Turn camera off" : "Turn camera on";
+      cameraSlash.hidden = cameraOn;
+
+      localPlaceholder.hidden = cameraOn;
+      localPlaceholder.lastElementChild.textContent = stream
+        ? "Camera is off"
+        : "Your camera preview will appear here";
+      updateParticipantCount();
+    }
+
+    function closePeer(peerId) {
+      const key = peerKey(peerId);
+      const connection = peers[key];
+      delete peers[key];
+      delete iceQueues[key];
+      if (connection) connection.close();
+      if (remoteVideos[key]) {
+        remoteVideos[key].srcObject = null;
+        remoteVideos[key].remove();
+        delete remoteVideos[key];
+      }
+      if (remoteTiles[key]) {
+        remoteTiles[key].remove();
+        delete remoteTiles[key];
+      }
+      updateVideoLayout();
+    }
+
+    function closeAllPeers() {
+      for (const peerId of Object.keys(peers)) closePeer(peerId);
+      for (const peerId of Object.keys(remoteTiles)) closePeer(peerId);
+      participantIds = Object.create(null);
+    }
+
+    function cleanup(message, state = "idle") {
       generation++;
       if (socket) {
         socket.onclose = null;
         socket.close();
       }
       socket = null;
-      closePeer();
+      closeAllPeers();
+      nextMemberNumber = 1;
       if (stream) stream.getTracks().forEach(track => track.stop());
       stream = null;
       localVideo.srcObject = null;
       join.disabled = false;
       leave.disabled = true;
-      setStatus(message);
+      updateMediaControls();
+      setStatus(message, state);
     }
 
     function send(data) {
@@ -80,85 +533,171 @@
       socket.send(JSON.stringify(data));
     }
 
-    function createPeer() {
-      closePeer();
-      const current = new RTCPeerConnection({ iceServers });
-      peer = current;
-      stream.getTracks().forEach(track => current.addTrack(track, stream));
-      current.onicecandidate = event => {
-        if (peer === current && event.candidate && socket && socket.readyState === WebSocket.OPEN) {
-          send({ type: "candidate", candidate: event.candidate });
+    function createPeerConnection(peerId) {
+      const key = peerKey(peerId);
+      if (peers[key]) return peers[key];
+
+      const peerGeneration = generation;
+      const connection = new RTCPeerConnection({ iceServers });
+      peers[key] = connection;
+      iceQueues[key] = [];
+      stream.getTracks().forEach(track => connection.addTrack(track, stream));
+      connection.onicecandidate = event => {
+        if (generation === peerGeneration && peers[key] === connection &&
+            event.candidate && socket && socket.readyState === WebSocket.OPEN) {
+          send({ type: "candidate", to: peerId, candidate: event.candidate });
         }
       };
-      current.ontrack = event => {
-        if (peer === current && event.streams[0]) remoteVideo.srcObject = event.streams[0];
+      connection.ontrack = event => {
+        if (generation !== peerGeneration || peers[key] !== connection) return;
+        let remoteVideo = remoteVideos[key];
+        if (!remoteVideo) {
+          const tile = document.createElement("figure");
+          tile.className = "video-tile remote-tile";
+          tile.dataset.peerId = key;
+          remoteVideo = document.createElement("video");
+          const label = document.createElement("figcaption");
+          const dot = document.createElement("span");
+          const name = document.createElement("span");
+          label.className = "tile-label";
+          dot.className = "tile-dot";
+          dot.setAttribute("aria-hidden", "true");
+          name.textContent = `Member ${nextMemberNumber++}`;
+          label.append(dot, name);
+          tile.append(remoteVideo, label);
+          remoteVideos[key] = remoteVideo;
+          remoteTiles[key] = tile;
+          videos.append(tile);
+          updateVideoLayout();
+        }
+        remoteVideo.autoplay = true;
+        remoteVideo.playsInline = true;
+        remoteVideo.dataset.peerId = key;
+        remoteVideo.setAttribute("aria-label", `Participant ${key}`);
+        remoteVideo.srcObject = event.streams[0] || new MediaStream([event.track]);
       };
-      current.onconnectionstatechange = () => {
-        if (peer !== current) return;
-        if (current.connectionState === "connected") setStatus("Connected.");
-        if (current.connectionState === "failed") setStatus("Connection failed. Leave and try again; a TURN server may be required.");
-        if (current.connectionState === "disconnected") setStatus("Connection interrupted.");
+      connection.onconnectionstatechange = () => {
+        if (generation !== peerGeneration || peers[key] !== connection) return;
+        if (connection.connectionState === "connected") {
+          const connectedCount = Object.values(peers).filter(peer => peer.connectionState === "connected").length;
+          setStatus(`Connected to ${connectedCount} participant${connectedCount === 1 ? "" : "s"}.`, "connected");
+        }
+        if (connection.connectionState === "failed") {
+          setStatus("Connection failed. Leave and try again; a TURN server may be required.", "error");
+        }
+        if (connection.connectionState === "disconnected") setStatus("Connection interrupted.", "connecting");
       };
-      return current;
+      return connection;
+    }
+
+    async function applyQueuedCandidates(peerId, connection) {
+      const queue = iceQueues[peerKey(peerId)] || [];
+      while (queue.length) await connection.addIceCandidate(queue.shift());
+    }
+
+    async function createOffer(peerId, myGeneration) {
+      const connection = createPeerConnection(peerId);
+      const offer = await connection.createOffer();
+      if (myGeneration !== generation || peers[peerKey(peerId)] !== connection) return;
+      await connection.setLocalDescription(offer);
+      if (myGeneration === generation && peers[peerKey(peerId)] === connection) {
+        send({ type: "offer", to: peerId, description: connection.localDescription });
+      }
     }
 
     async function handleMessage(text, myGeneration) {
       if (myGeneration !== generation) return;
-      if (text === "waiting") {
-        setStatus("Waiting for another participant...");
-        return;
-      }
-      if (text === "ready") {
-        setStatus("Participant joined. Connecting...");
-        return;
-      }
-      if (text === "full" || text === "invalid-path") {
-        cleanup(text === "full" ? "The call already has two participants." : "Invalid signaling endpoint.");
-        return;
-      }
-      if (text === "peer-left") {
-        closePeer();
-        setStatus("Participant left. Waiting for someone to join...");
-        return;
-      }
-      if (text === "offer") {
-        const current = createPeer();
-        setStatus("Participant joined. Connecting...");
-        const offer = await current.createOffer();
-        if (myGeneration !== generation || peer !== current) return;
-        await current.setLocalDescription(offer);
-        if (myGeneration === generation && peer === current) send({ type: "offer", description: current.localDescription });
+      if (text === "invalid-path") {
+        cleanup("Invalid signaling endpoint.", "error");
         return;
       }
       const message = JSON.parse(text);
-      if (message.type === "offer") {
-        const pending = candidates;
-        const current = createPeer();
-        candidates = pending;
-        await current.setRemoteDescription(message.description);
-        if (myGeneration !== generation || peer !== current) return;
-        for (const candidate of candidates) await current.addIceCandidate(candidate);
-        candidates = [];
-        const answer = await current.createAnswer();
-        await current.setLocalDescription(answer);
-        if (myGeneration === generation && peer === current) send({ type: "answer", description: current.localDescription });
-      } else if (message.type === "answer" && peer) {
-        const current = peer;
-        await current.setRemoteDescription(message.description);
-        if (myGeneration !== generation || peer !== current) return;
-        for (const candidate of candidates) await current.addIceCandidate(candidate);
-        candidates = [];
-      } else if (message.type === "candidate") {
-        if (peer && peer.remoteDescription) await peer.addIceCandidate(message.candidate);
-        else candidates.push(message.candidate);
+      if (message.type === "full") {
+        cleanup("The call already has five participants.", "error");
+        return;
+      }
+
+      if (message.type === "welcome") {
+        participantIds = Object.create(null);
+        for (const peerId of message.peers || []) participantIds[peerKey(peerId)] = true;
+        updateParticipantCount();
+        if (!message.peers || message.peers.length === 0) {
+          setStatus("Waiting for other participants...", "waiting");
+          return;
+        }
+        setStatus("Connecting to existing participants...", "connecting");
+        for (const peerId of message.peers) {
+          await createOffer(peerId, myGeneration);
+          if (myGeneration !== generation) return;
+        }
+      } else if (message.type === "peer-joined") {
+        participantIds[peerKey(message.peerId)] = true;
+        updateParticipantCount();
+        setStatus("A participant joined. Waiting for their offer...", "connecting");
+      } else if (message.type === "peer-left") {
+        closePeer(message.peerId);
+        delete participantIds[peerKey(message.peerId)];
+        updateParticipantCount();
+        const remainingCount = Object.keys(participantIds).length;
+        const connectedCount = Object.values(peers).filter(peer => peer.connectionState === "connected").length;
+        setStatus(remainingCount
+          ? "A participant left. Continuing with the others..."
+          : "A participant left. Waiting for someone to join...",
+        connectedCount ? "connected" : remainingCount ? "connecting" : "waiting");
+      } else if (message.type === "offer") {
+        const peerId = message.from;
+        participantIds[peerKey(peerId)] = true;
+        updateParticipantCount();
+        const connection = createPeerConnection(peerId);
+        await connection.setRemoteDescription(message.description);
+        if (myGeneration !== generation || peers[peerKey(peerId)] !== connection) return;
+        await applyQueuedCandidates(peerId, connection);
+        const answer = await connection.createAnswer();
+        await connection.setLocalDescription(answer);
+        if (myGeneration === generation && peers[peerKey(peerId)] === connection) {
+          send({ type: "answer", to: peerId, description: connection.localDescription });
+        }
+      } else if (message.type === "answer") {
+        const connection = peers[peerKey(message.from)];
+        if (!connection) return;
+        await connection.setRemoteDescription(message.description);
+        if (myGeneration === generation && peers[peerKey(message.from)] === connection) {
+          await applyQueuedCandidates(message.from, connection);
+        }
+      } else if (message.type === "candidate" || message.type === "ice") {
+        const peerId = message.from;
+        participantIds[peerKey(peerId)] = true;
+        updateParticipantCount();
+        const connection = createPeerConnection(peerId);
+        if (connection.remoteDescription) {
+          await connection.addIceCandidate(message.candidate);
+        } else {
+          iceQueues[peerKey(peerId)].push(message.candidate);
+        }
       }
     }
+
+    micToggle.addEventListener("click", () => {
+      if (!stream) return;
+      const tracks = stream.getAudioTracks();
+      const enabled = !tracks.some(track => track.enabled);
+      tracks.forEach(track => { track.enabled = enabled; });
+      updateMediaControls();
+    });
+
+    cameraToggle.addEventListener("click", () => {
+      if (!stream) return;
+      const tracks = stream.getVideoTracks();
+      const enabled = !tracks.some(track => track.enabled);
+      tracks.forEach(track => { track.enabled = enabled; });
+      updateMediaControls();
+    });
 
     join.addEventListener("click", async () => {
       join.disabled = true;
       leave.disabled = false;
       const myGeneration = ++generation;
-      setStatus("Requesting camera and microphone...");
+      setStatus("Requesting camera and microphone...", "connecting");
       try {
         const acquired = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
         if (myGeneration !== generation) {
@@ -167,26 +706,34 @@
         }
         stream = acquired;
         localVideo.srcObject = stream;
+        updateMediaControls();
+        messages = Promise.resolve();
         socket = new WebSocket(`${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}/signal`);
-        socket.onopen = () => setStatus("Connected to signaling server...");
+        socket.onopen = () => {
+          if (myGeneration === generation) setStatus("Signaling connected. Waiting for participants...", "waiting");
+        };
         socket.onmessage = event => {
           messages = messages.then(() => handleMessage(event.data, myGeneration)).catch(error => {
             console.error("WebRTC signaling error:", error);
-            if (myGeneration === generation) cleanup("Signaling failed. Leave and try again.");
+            if (myGeneration === generation) cleanup("Signaling failed. Leave and try again.", "error");
           });
         };
-        socket.onerror = () => setStatus("Could not connect to the signaling server.");
+        socket.onerror = () => {
+          if (myGeneration === generation) setStatus("Could not connect to the signaling server.", "error");
+        };
         socket.onclose = () => {
-          if (myGeneration === generation) cleanup("Signaling disconnected. Please join again.");
+          if (myGeneration === generation) cleanup("Signaling disconnected. Please join again.", "error");
         };
       } catch (error) {
         console.error("Could not start call:", error);
-        if (myGeneration === generation) cleanup("Could not access camera or microphone, or start signaling.");
+        if (myGeneration === generation) cleanup("Could not access camera or microphone, or start signaling.", "error");
       }
     });
 
-    leave.addEventListener("click", () => cleanup("You left the call."));
-    window.addEventListener("beforeunload", () => cleanup("Call ended."));
+    leave.addEventListener("click", () => cleanup("You left the call.", "idle"));
+    window.addEventListener("beforeunload", () => cleanup("Call ended.", "idle"));
+    updateMediaControls();
+    updateVideoLayout();
   </script>
 </body>
 </html>

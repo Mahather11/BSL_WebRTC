@@ -1,8 +1,11 @@
 include("lib/http.bzg");
 
 var server = http(443);
-var peer1 = -1;
-var peer2 = -1;
+var peers = [];
+
+function sendMessage(clientId, message) {
+    server.send(clientId, stringifyJSON(message));
+}
 
 server.get = function (path, request) {
     if (path == "/") {
@@ -16,42 +19,78 @@ server.get = function (path, request) {
 server.onConnect = function (clientId, path) {
     if (path != "/signal") {
         server.send(clientId, "invalid-path");
-    } else if (peer1 == -1) {
-        peer1 = clientId;
-        if (peer2 == -1) {
-            server.send(peer1, "waiting");
-        } else {
-            server.send(peer1, "ready");
-            server.send(peer2, "offer");
-        }
-    } else if (peer2 == -1) {
-        peer2 = clientId;
-        server.send(peer2, "ready");
-        server.send(peer1, "offer");
+    } else if (sizeof(peers) >= 5) {
+        sendMessage(clientId, { type: "full" });
     } else {
-        server.send(clientId, "full");
+        var existingPeers = [];
+        for (var i = 0; i < sizeof(peers); i++) {
+            existingPeers[sizeof(existingPeers)] = peers[i];
+        }
+
+        peers[sizeof(peers)] = clientId;
+        sendMessage(clientId, {
+            type: "welcome",
+            id: clientId,
+            peers: existingPeers
+        });
+
+        for (var i = 0; i < sizeof(existingPeers); i++) {
+            sendMessage(existingPeers[i], {
+                type: "peer-joined",
+                peerId: clientId
+            });
+        }
     }
 };
 
 server.onData = function (message, clientId) {
-    if (clientId == peer1 && peer2 != -1) {
-        server.send(peer2, message);
-    } else if (clientId == peer2 && peer1 != -1) {
-        server.send(peer1, message);
+    var signal = parseJSON(message);
+    if (signal["type"] != "offer" && signal["type"] != "answer" &&
+        signal["type"] != "candidate" && signal["type"] != "ice") {
+        return;
+    }
+
+    var isPeer = false;
+    for (var i = 0; i < sizeof(peers); i++) {
+        if (peers[i] == clientId) {
+            isPeer = true;
+            break;
+        }
+    }
+    if (!isPeer) {
+        return;
+    }
+
+    signal.from = clientId;
+    for (var i = 0; i < sizeof(peers); i++) {
+        if (peers[i] == signal.to && peers[i] != clientId) {
+            sendMessage(peers[i], signal);
+            return;
+        }
     }
 };
 
 server.onDisconnect = function (clientId) {
-    if (clientId == peer1) {
-        peer1 = -1;
-        if (peer2 != -1) {
-            server.send(peer2, "peer-left");
+    var remainingPeers = [];
+    var peerFound = false;
+    for (var i = 0; i < sizeof(peers); i++) {
+        if (peers[i] == clientId) {
+            peerFound = true;
+        } else {
+            remainingPeers[sizeof(remainingPeers)] = peers[i];
         }
-    } else if (clientId == peer2) {
-        peer2 = -1;
-        if (peer1 != -1) {
-            server.send(peer1, "peer-left");
-        }
+    }
+
+    if (!peerFound) {
+        return;
+    }
+
+    peers = remainingPeers;
+    for (var j = 0; j < sizeof(peers); j++) {
+        sendMessage(peers[j], {
+            type: "peer-left",
+            peerId: clientId
+        });
     }
 };
 
