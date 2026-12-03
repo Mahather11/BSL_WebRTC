@@ -7,10 +7,8 @@ A no-login video calling demo built with Bonezegei Scripting Language (BSL), a W
 This is a solo project.
 
 - **Working mode:** Solo
-- **Name:** `YOUR_NAME`
-- **GitHub username:** `YOUR_GITHUB_USERNAME`
-
-Replace the placeholders above with your name and GitHub username.
+- **Name:** Mahatir D. Manding
+- **GitHub username:** Mahather11
 
 ## 2. Setup & Installation Guide
 
@@ -87,17 +85,11 @@ The browser app has a premium dark theme, a branded header with connection statu
 
 The bottom control bar includes **Join Call**, **Leave Call**, **Mute/Unmute**, and **Camera On/Off** controls. Microphone and camera toggles use `MediaStreamTrack.enabled` and update their labels and appearance to show their current state.
 
-## 5. Terminal Output Logs
+## 5. Application Screenshots
 
-Paste terminal screenshots showing dependency installation and server startup below.
+<img width="1220" height="691" alt="image" src="https://github.com/user-attachments/assets/b8e680e7-5c72-4aa1-a707-de0c38f15f3a" />
 
-<!-- Example: ![Terminal output](path/to/terminal-output.png) -->
 
-## 6. Application Screenshots
-
-Paste screenshots of the running call below.
-
-<!-- Example: ![Live call](path/to/live-call.png) -->
 
 ## Notes
 
